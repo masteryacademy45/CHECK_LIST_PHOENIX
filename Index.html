@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Phoenix Cycle — Your Day</title>
+<script>
+/* Patch for old iOS: NodeList.forEach */
+if(window.NodeList && !NodeList.prototype.forEach){ NodeList.prototype.forEach = Array.prototype.forEach; }
+/* Error detector: if something fails on this device, show it on screen */
+window.addEventListener('error', function(ev){
+  try{
+    var b=document.getElementById('jsErrBanner');
+    if(!b){
+      b=document.createElement('div'); b.id='jsErrBanner';
+      b.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#7a0010;color:#fff;font:12px/1.45 -apple-system,system-ui,sans-serif;padding:10px 12px;white-space:pre-wrap;';
+      (document.body||document.documentElement).appendChild(b);
+    }
+    var msg=ev.message||(ev.error&&ev.error.message)||'unknown';
+    b.textContent='\u26A0\uFE0F Error: '+msg+'\n('+(ev.filename||'')+' line '+(ev.lineno||'?')+')';
+  }catch(e){}
+});
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Lora:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ash:#150a03; --ash2:#221006; --card:#2a160a; --card2:#33190b;
+    --brasa:#c0341a; --llama:#e7a020; --gold:#f0b840;
+    --cream:#f7ecda; --muted:#b39a7e; --line:rgba(240,184,64,.16);
+    --accent:#c0341a; --accent2:#e7a020;
+    --ok:#5fae7e;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  button,.item,.dot,.recipe-cta,.close-day,.footer a{touch-action:manipulation;}
+  html{scroll-behavior:smooth;}
+  body{
+    margin:0;font-family:'Lora',Georgia,serif;color:var(--cream);font-size:16px;line-height:1.55;
+    background:#1a0c04;min-height:100vh;min-height:100dvh;
+    -webkit-text-size-adjust:100%;text-size-adjust:100%;
+  }
+  /* Fondo fijo en capa propia: evita el bug de background-attachment:fixed en iOS Safari */
+  body::before{
+    content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+    background:
+      radial-gradient(120% 60% at 85% -5%, rgba(231,160,32,.12), transparent 55%),
+      radial-gradient(90% 50% at 0% 100%, rgba(192,52,26,.16), transparent 60%),
+      linear-gradient(165deg,#1a0c04,#221006 60%,#2d1207);
+  }
+  h1,h2,h3,.ff,button,.eyebrow,.stat-n,.metric-label,.day-nav,.tabbar{font-family:'Poppins',system-ui,sans-serif;}
+  .wrap{max-width:860px;margin:0 auto;padding:18px 18px 60px;}
+
+  /* top bar */
+  .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px;}
+  .brand{display:flex;align-items:center;gap:9px;font-family:'Poppins',sans-serif;font-weight:700;font-size:16px;}
+  .brand svg{width:24px;height:24px;}
+  .phase-badge{font-family:'Poppins',sans-serif;font-size:11px;font-weight:600;letter-spacing:1.5px;text-transform:uppercase;
+    padding:6px 12px;border-radius:999px;color:#1a0c04;background:linear-gradient(120deg,var(--accent),var(--accent2));}
+
+  /* day navigator */
+  .day-nav{display:flex;align-items:center;justify-content:center;gap:14px;margin:4px 0 18px;}
+  .day-nav button{background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--cream);
+    width:42px;height:42px;border-radius:50%;font-size:20px;cursor:pointer;transition:.15s;display:grid;place-items:center;}
+  .day-nav button:hover:not(:disabled){background:rgba(240,184,64,.18);}
+  .day-nav button:disabled{opacity:.3;cursor:default;}
+  .day-label{text-align:center;min-width:150px;}
+  .day-label .d{font-family:'Poppins',sans-serif;font-weight:800;font-size:26px;line-height:1;}
+  .day-label .of{font-size:12px;color:var(--muted);font-family:'Poppins',sans-serif;letter-spacing:1px;}
+  .today-btn{font-size:11px!important;width:auto!important;height:auto!important;padding:7px 14px;border-radius:999px!important;
+    letter-spacing:1px;text-transform:uppercase;font-weight:600;}
+
+  /* recipe button */
+  .recipe-cta{display:block;width:100%;margin:0 0 16px;border:1.5px solid rgba(240,184,64,.4);background:rgba(255,255,255,.04);
+    color:var(--cream);font-family:'Poppins',sans-serif;font-weight:600;font-size:14.5px;padding:13px 18px;border-radius:14px;
+    cursor:pointer;transition:.18s;}
+  .recipe-cta:hover{background:rgba(240,184,64,.14);}
+
+  /* recipe modal */
+  .recipe-overlay{position:fixed;inset:0;z-index:110;display:none;place-items:center;padding:18px;
+    background:radial-gradient(circle at 50% 30%, rgba(45,18,7,.88), rgba(10,5,2,.96));-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);}
+  .recipe-overlay.show{display:grid;}
+  .recipe-card{width:100%;max-width:520px;max-height:86vh;overflow-y:auto;background:linear-gradient(165deg,var(--card),var(--card2));
+    border:1px solid var(--line);border-radius:20px;padding:26px 24px 22px;box-shadow:0 30px 60px -30px #000;
+    animation:pop .4s cubic-bezier(.2,1.3,.4,1);}
+  .recipe-card .rc-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:4px;}
+  .recipe-card .rc-eyebrow{font-family:'Poppins',sans-serif;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--gold);font-weight:600;}
+  .recipe-card h2{font-family:'Poppins',sans-serif;font-size:21px;margin:4px 0 2px;color:#fff;}
+  .recipe-card .rc-sub{font-style:italic;color:#dcccb6;font-size:14px;margin:0 0 18px;}
+  .recipe-close{flex:none;background:rgba(255,255,255,.08);border:none;color:var(--cream);width:30px;height:30px;
+    border-radius:50%;font-size:16px;cursor:pointer;display:grid;place-items:center;}
+  .rc-meal{margin-bottom:16px;}
+  .rc-meal .mh{font-family:'Poppins',sans-serif;font-weight:600;font-size:12.5px;letter-spacing:1.5px;text-transform:uppercase;
+    color:var(--llama);margin-bottom:6px;}
+  .rc-meal ul{margin:0;padding:0;list-style:none;}
+  .rc-meal li{font-size:15px;color:#e9d8bf;padding-left:18px;position:relative;margin-bottom:5px;line-height:1.45;}
+  .rc-meal li:before{content:"•";position:absolute;left:2px;color:var(--gold);}
+  .rc-note{font-size:12.5px;color:var(--muted);background:rgba(255,255,255,.04);border:1px solid var(--line);
+    border-radius:12px;padding:12px 14px;margin-top:6px;line-height:1.5;}
+  .rc-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px;}
+  .rc-actions button{flex:1;min-width:140px;border:none;border-radius:12px;padding:11px 14px;font-family:'Poppins',sans-serif;
+    font-weight:600;font-size:13px;cursor:pointer;}
+  .rc-btn-list{background:rgba(255,255,255,.08);color:var(--cream);}
+  .rc-btn-list:hover{background:rgba(255,255,255,.14);}
+  .shop-list{display:none;margin-top:6px;}
+  .shop-list.show{display:block;}
+  .shop-list h3{font-family:'Poppins',sans-serif;font-size:13px;letter-spacing:1.5px;text-transform:uppercase;color:var(--gold);
+    margin:14px 0 6px;}
+  .shop-list p{font-size:14px;color:#e9d8bf;margin:0 0 4px;line-height:1.55;}
+
+  /* hero card */
+  .hero{background:linear-gradient(165deg,var(--card),var(--card2));border:1px solid var(--line);border-radius:22px;
+    padding:24px;display:grid;grid-template-columns:auto 1fr;gap:22px;align-items:center;margin-bottom:16px;
+    box-shadow:0 24px 50px -30px #000;}
+  .phoenix-wrap{position:relative;width:118px;height:118px;display:grid;place-items:center;}
+  .ring{position:absolute;inset:0;}
+  .phoenix-wrap svg.bird{position:relative;width:74px;height:74px;}
+  .glow{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,rgba(240,184,64,.45),transparent 65%);
+    opacity:0;transition:opacity .5s;}
+  .glow.on{opacity:1;animation:pulse 2.4s ease-in-out infinite;}
+  @keyframes pulse{0%,100%{transform:scale(1);}50%{transform:scale(1.08);}}
+  .hero-msg .pct{font-family:'Poppins',sans-serif;font-weight:800;font-size:30px;line-height:1;color:var(--gold);
+    background:linear-gradient(120deg,var(--accent),var(--gold));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;}
+  @supports not ((-webkit-background-clip:text) or (background-clip:text)){
+    .hero-msg .pct{-webkit-text-fill-color:var(--gold);}
+  }
+  .hero-msg .pct small{font-size:14px;color:var(--muted);-webkit-text-fill-color:var(--muted);}
+  .hero-msg .motiv{font-style:italic;color:#e9d8bf;margin-top:6px;font-size:15px;}
+
+  /* stats */
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px;}
+  .stat{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:14px;padding:14px 10px;text-align:center;}
+  .stat-n{font-weight:800;font-size:22px;line-height:1;}
+  .stat-l{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-top:5px;font-family:'Poppins',sans-serif;}
+  .stat.streak .stat-n{color:var(--llama);}
+
+  /* program progress */
+  .prog{margin-bottom:22px;}
+  .prog-bar{height:9px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden;position:relative;}
+  .prog-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,#5a2a12,var(--brasa) 38%,var(--llama) 72%,var(--gold));transition:width .6s ease;}
+  .prog-ticks{display:flex;justify-content:space-between;margin-top:7px;font-size:10px;color:var(--muted);font-family:'Poppins',sans-serif;letter-spacing:.5px;}
+  .prog-ticks span.active{color:var(--gold);font-weight:700;}
+
+  /* checklist */
+  .layer{margin-bottom:16px;}
+  .layer-h{display:flex;align-items:center;gap:9px;margin:0 0 9px;font-family:'Poppins',sans-serif;font-weight:600;font-size:13px;
+    letter-spacing:1.5px;text-transform:uppercase;color:var(--gold);}
+  .layer-h .ic{font-size:17px;}
+  .item{display:flex;align-items:flex-start;gap:13px;background:rgba(255,255,255,.035);border:1px solid var(--line);
+    border-radius:14px;padding:13px 15px;margin-bottom:8px;cursor:pointer;transition:.18s;position:relative;overflow:hidden;}
+  .item:hover{background:rgba(255,255,255,.06);}
+  .item.checked{background:linear-gradient(120deg,rgba(192,52,26,.16),rgba(231,160,32,.12));border-color:rgba(240,184,64,.4);}
+  .box{flex:none;width:24px;height:24px;border-radius:8px;border:2px solid var(--muted);display:grid;place-items:center;
+    transition:.18s;margin-top:1px;}
+  .item.checked .box{background:linear-gradient(120deg,var(--accent),var(--llama));border-color:transparent;}
+  .box svg{width:14px;height:14px;opacity:0;transform:scale(.4);transition:.2s;}
+  .item.checked .box svg{opacity:1;transform:scale(1);}
+  .item .txt{flex:1;}
+  .item .lbl{font-size:15.5px;font-weight:500;font-family:'Poppins',sans-serif;}
+  .item.checked .lbl{color:#fff;}
+  .item .hint{font-size:12.5px;color:var(--muted);margin-top:2px;}
+
+  /* metrics */
+  .panel{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:18px;padding:18px 18px 8px;margin:8px 0 16px;}
+  .panel-h{font-family:'Poppins',sans-serif;font-weight:600;font-size:13px;letter-spacing:1.5px;text-transform:uppercase;color:var(--gold);margin:0 0 14px;}
+  .metric{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;}
+  .metric-label{font-size:14px;color:#e9d8bf;font-weight:500;}
+  .dots{display:flex;gap:8px;}
+  .dot{width:30px;height:30px;border-radius:50%;border:1.5px solid var(--line);background:rgba(255,255,255,.04);
+    cursor:pointer;transition:.15s;display:grid;place-items:center;font-size:12px;color:var(--muted);font-family:'Poppins',sans-serif;font-weight:600;}
+  .dot:hover{border-color:var(--gold);}
+  .dot.sel{background:linear-gradient(120deg,var(--accent),var(--llama));border-color:transparent;color:#1a0c04;}
+  .metric.pain .dot.sel{background:linear-gradient(120deg,#7a3a18,#c0341a);color:#fff;}
+
+  /* learned */
+  textarea{width:100%;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:14px;color:var(--cream);
+    font-family:'Lora',serif;font-size:15px;padding:13px 15px;resize:vertical;min-height:72px;line-height:1.5;}
+  textarea:focus{outline:2px solid var(--gold);outline-offset:1px;border-color:transparent;}
+  textarea::placeholder{color:#8a755c;}
+
+  /* close day */
+  .close-day{width:100%;border:none;border-radius:16px;padding:17px;font-size:17px;font-weight:700;cursor:pointer;
+    color:#1a0c04;background:linear-gradient(120deg,var(--accent),var(--llama));margin-top:6px;transition:.18s;
+    box-shadow:0 14px 30px -12px rgba(231,160,32,.5);}
+  .close-day:hover{transform:translateY(-2px);}
+  .close-day.done{background:rgba(95,174,126,.18);color:var(--ok);box-shadow:none;cursor:default;border:1px solid rgba(95,174,126,.4);}
+
+  .footer{text-align:center;margin-top:26px;font-size:12px;color:var(--muted);font-family:'Poppins',sans-serif;}
+  .footer a{color:var(--muted);text-decoration:underline;cursor:pointer;}
+  .footer .legal{margin-top:10px;font-size:11px;opacity:.7;max-width:520px;margin-left:auto;margin-right:auto;line-height:1.5;}
+
+  button:focus-visible,.item:focus-visible,.dot:focus-visible{outline:3px solid var(--gold);outline-offset:2px;}
+
+  /* celebration overlay */
+  .celebrate{position:fixed;inset:0;z-index:100;display:none;place-items:center;
+    background:radial-gradient(circle at 50% 40%, rgba(45,18,7,.85), rgba(10,5,2,.95));-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);}
+  .celebrate.show{display:grid;}
+  .cel-card{text-align:center;padding:30px;max-width:380px;animation:pop .5s cubic-bezier(.2,1.3,.4,1);}
+  @keyframes pop{0%{transform:scale(.7);opacity:0;}100%{transform:scale(1);opacity:1;}}
+  .cel-card .bigbird{font-size:60px;filter:drop-shadow(0 6px 20px rgba(240,184,64,.6));}
+  .cel-card h2{font-family:'Poppins',sans-serif;font-size:26px;margin:8px 0 6px;color:#fff;}
+  .cel-card p{color:#e9d8bf;font-style:italic;margin:0 0 18px;}
+  .cel-card button{background:linear-gradient(120deg,var(--accent),var(--llama));border:none;color:#1a0c04;font-weight:700;
+    font-family:'Poppins',sans-serif;padding:13px 30px;border-radius:999px;font-size:15px;cursor:pointer;}
+  .confetti{position:fixed;top:-10px;width:9px;height:9px;border-radius:2px;z-index:101;pointer-events:none;}
+
+  @media(max-width:620px){
+    .stats{grid-template-columns:repeat(2,1fr);}
+    .hero{grid-template-columns:1fr;text-align:center;justify-items:center;}
+  }
+  @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6c4 8 1 14-3 18 7-2 12-7 14-13 2 9-1 17-9 22 6 1 12-1 16-5-1 10-9 18-20 19 4 3 10 4 15 2-6 7-15 10-23 7 3 4 8 6 13 6-9 4-20 2-26-6 8 3 14 1 14 1-9-3-15-11-15-20 4 4 9 6 9 6-6-6-8-15-4-23 2 7 7 11 7 11-3-8-2-17 3-22z" fill="url(#bg)"/><defs><linearGradient id="bg" x1="10" y1="60" x2="54" y2="6"><stop stop-color="#c0341a"/><stop offset="1" stop-color="#f0b840"/></linearGradient></defs></svg>
+      The Phoenix Cycle <span style="font-size:10px;opacity:.6;font-weight:600;">v2</span>
+    </div>
+    <span class="phase-badge" id="phaseBadge">Ashes</span>
+  </div>
+
+  <div class="day-nav">
+    <button id="prevDay" aria-label="Previous day">‹</button>
+    <div class="day-label">
+      <div class="d">Day <span id="dayNum">1</span></div>
+      <div class="of">of 90 · <span id="phaseName">Ashes</span></div>
+    </div>
+    <button id="nextDay" aria-label="Next day">›</button>
+    <button class="today-btn" id="todayBtn">Today</button>
+  </div>
+
+  <button class="recipe-cta" id="recipeBtn">🍽️ View today's recipe</button>
+
+  <!-- HERO -->
+  <div class="hero">
+    <div class="phoenix-wrap">
+      <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+        <circle cx="60" cy="60" r="54" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="8"/>
+        <circle id="ringFill" cx="60" cy="60" r="54" fill="none" stroke="url(#rg)" stroke-width="8"
+          stroke-linecap="round" stroke-dasharray="339.3" stroke-dashoffset="339.3" transform="rotate(-90 60 60)"/>
+        <defs><linearGradient id="rg" x1="0" y1="0" x2="120" y2="120"><stop stop-color="#c0341a"/><stop offset="1" stop-color="#f0b840"/></linearGradient></defs>
+      </svg>
+      <div class="glow" id="glow"></div>
+      <svg class="bird" viewBox="0 0 64 64" aria-hidden="true">
+        <path d="M32 6c4 8 1 14-3 18 7-2 12-7 14-13 2 9-1 17-9 22 6 1 12-1 16-5-1 10-9 18-20 19 4 3 10 4 15 2-6 7-15 10-23 7 3 4 8 6 13 6-9 4-20 2-26-6 8 3 14 1 14 1-9-3-15-11-15-20 4 4 9 6 9 6-6-6-8-15-4-23 2 7 7 11 7 11-3-8-2-17 3-22z"
+          fill="rgba(255,255,255,.10)"/>
+        <path d="M32 6c4 8 1 14-3 18 7-2 12-7 14-13 2 9-1 17-9 22 6 1 12-1 16-5-1 10-9 18-20 19 4 3 10 4 15 2-6 7-15 10-23 7 3 4 8 6 13 6-9 4-20 2-26-6 8 3 14 1 14 1-9-3-15-11-15-20 4 4 9 6 9 6-6-6-8-15-4-23 2 7 7 11 7 11-3-8-2-17 3-22z"
+          fill="url(#birdfill)" clip-path="url(#fillClip)"/>
+        <defs>
+          <linearGradient id="birdfill" x1="0" y1="64" x2="0" y2="0"><stop stop-color="#c0341a"/><stop offset="1" stop-color="#f0b840"/></linearGradient>
+          <clipPath id="fillClip"><rect id="fillRect" x="0" y="64" width="64" height="0"/></clipPath>
+        </defs>
+      </svg>
+    </div>
+    <div class="hero-msg">
+      <div class="pct"><span id="pctNum">0</span>%<small> of today</small></div>
+      <div class="motiv" id="motiv">Your day is waiting. Start with a single box.</div>
+    </div>
+  </div>
+
+  <!-- STATS -->
+  <div class="stats">
+    <div class="stat streak"><div class="stat-n" id="streakN">0🔥</div><div class="stat-l">Streak</div></div>
+    <div class="stat"><div class="stat-n" id="doneN">0</div><div class="stat-l">Days closed</div></div>
+    <div class="stat"><div class="stat-n" id="bestN">0</div><div class="stat-l">Best streak</div></div>
+    <div class="stat"><div class="stat-n" id="progN">0%</div><div class="stat-l">Of program</div></div>
+  </div>
+
+  <!-- PROGRAM PROGRESS -->
+  <div class="prog">
+    <div class="prog-bar"><div class="prog-fill" id="progFill" style="width:0%"></div></div>
+    <div class="prog-ticks">
+      <span data-ph="0">Ashes</span><span data-ph="1">Embers</span><span data-ph="2">Flame</span><span data-ph="3">Flight</span>
+    </div>
+  </div>
+
+  <!-- CHECKLIST -->
+  <div id="checklist"></div>
+
+  <!-- METRICS -->
+  <div class="panel">
+    <div class="panel-h">How was today? (1–5)</div>
+    <div id="metrics"></div>
+  </div>
+
+  <!-- LEARNED -->
+  <div class="panel">
+    <div class="panel-h">Today I learned…</div>
+    <textarea id="learned" placeholder="One line about your body, your mind, or your process today."></textarea>
+  </div>
+
+  <button class="close-day" id="closeDay">Close my day 🔥</button>
+
+  <div class="footer">
+    <a id="resetBtn">Reset my progress</a>
+    <div class="legal">This tracker is an educational habit tool and does not replace the advice of a healthcare professional. Your progress is saved only on this device.</div>
+  </div>
+
+</div>
+
+<!-- RECIPE OF THE DAY -->
+<div class="recipe-overlay" id="recipeModal">
+  <div class="recipe-card">
+    <div class="rc-top">
+      <div>
+        <div class="rc-eyebrow">The Phoenix Menu · Special section</div>
+        <h2 id="rcTitle">Day 1 · The Gold Standard</h2>
+      </div>
+      <button class="recipe-close" id="recipeClose" aria-label="Close">✕</button>
+    </div>
+    <p class="rc-sub" id="rcSubtitle">Omega-3 and Collagen</p>
+    <div id="rcMeals"></div>
+    <div class="rc-note">Daily non-negotiables: bone broth and ground sesame (your collagen and mineral base), protein spread throughout the day, and vitamin C + omega-3 + calcium with vitamin D. This is general guidance, not your personalized plan: adjust amounts to your case and consult a professional if you have any medical condition.</div>
+    <div class="rc-actions">
+      <button class="rc-btn-list" id="toggleShopList">View shopping list</button>
+    </div>
+    <div class="shop-list" id="shopList">
+      <h3>Proteins</h3><p>Eggs · salmon or trout · sardines or mackerel · canned tuna in water · chicken breast · turkey · lean beef · pork loin or veal · white fish.</p>
+      <h3>Dairy and alternatives</h3><p>Plain Greek yogurt · milk (or plant/almond beverage) · protein powder (optional).</p>
+      <h3>Collagen and mineral base</h3><p>Bones/trotters for broth · sesame · tahini · pumpkin and sunflower seeds · walnuts and almonds.</p>
+      <h3>Legumes and grains</h3><p>Lentils · chickpeas · quinoa · brown rice · oats · sourdough bread · whole-wheat pasta.</p>
+      <h3>Vegetables</h3><p>Spinach · kale · broccoli · asparagus · zucchini · mushrooms · tomato · cucumber · onion · carrot · celery · green beans · red cabbage · squash · sweet potato.</p>
+      <h3>Fruit</h3><p>Blueberries · orange · kiwi · banana · lemon · avocado.</p>
+      <h3>Fats and basics</h3><p>Olive oil · peanut butter · hummus.</p>
+      <h3>Spices and anti-inflammatories</h3><p>Turmeric · black pepper · ginger · sea salt.</p>
+    </div>
+  </div>
+</div>
+
+<!-- CELEBRATION -->
+<div class="celebrate" id="celebrate">
+  <div class="cel-card">
+    <div class="bigbird">🕊️</div>
+    <h2 id="celTitle">Day closed!</h2>
+    <p id="celMsg">The Phoenix rises a little higher.</p>
+    <button id="celClose">Continue</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- data model ----------
+  var ITEMS = [
+    {id:'prot', layer:'fisico', lbl:'Protein spread through the day', hint:'The building block of your recovery.'},
+    {id:'nutri',layer:'fisico', lbl:'Anti-inflammatory nutrition', hint:'Omega-3, vitamin C, color on the plate.'},
+    {id:'agua', layer:'fisico', lbl:'Hydration (≥ 2 L)', hint:''},
+    {id:'sueno',layer:'fisico', lbl:'Sleep 7–8 h · wind-down routine', hint:'Your most powerful (and free) anabolic.'},
+    {id:'mov',  layer:'fisico', lbl:'Movement of the day', hint:'Below your pain threshold.'},
+    {id:'frio', layer:'fisico', lbl:'Cold · compression · elevation', hint:'Inflammation control.', maxDay:45},
+
+    {id:'diario',  layer:'mental', lbl:'3-line journal', hint:'Physical · mental · purpose.'},
+    {id:'gratitud',layer:'mental', lbl:'Gratitude: 3 new things', hint:'Different from yesterday\u2019s.'},
+    {id:'victoria',layer:'mental', lbl:'One small win written down', hint:''},
+    {id:'visual',  layer:'mental', lbl:'Visualization (5 min)', hint:'Replay the feared move, perfect.', minDay:46},
+
+    {id:'resp',   layer:'sentido', lbl:'Phoenix breathing (3\u20135 min)', hint:'Exhale longer than you inhale.'},
+    {id:'testigo',layer:'sentido', lbl:'Witness observation / practice', hint:''},
+    {id:'pausa',  layer:'sentido', lbl:'One mindful pause', hint:''}
+  ];
+  var LAYERS = {
+    fisico:{ic:'🔥', name:'Physical'},
+    mental:{ic:'🧠', name:'Mental'},
+    sentido:{ic:'🌿', name:'Purpose'}
+  };
+  var RECIPES = [
+    {title:'Day 1 · The Gold Standard', sub:'Omega-3 and Collagen',
+      meals:{
+        'Breakfast':['3 scrambled eggs with spinach.','1 cup of hot bone or trotter broth.','1 slice of sourdough bread with 1 tbsp toasted, ground sesame.'],
+        'Lunch':['180 g grilled salmon or trout.','1 cup steamed broccoli.','1/2 cup quinoa.'],
+        'Snack':['1 plain Greek yogurt with a handful of walnuts.'],
+        'Dinner':['Light soup: bone broth, 120 g shredded chicken and zucchini.']
+      }},
+    {title:'Day 2 · Magnesium and Calcium Boost', sub:'Dairy and plant base',
+      meals:{
+        'Breakfast':['Oats cooked with almond milk, 1 tbsp tahini and blueberries.','1 scoop protein powder (optional).'],
+        'Lunch':['180 g grilled chicken breast.','Kale or spinach salad with olive oil and pumpkin seeds.','1/2 roasted sweet potato.'],
+        'Snack':['1 cup bone broth with sea salt and lemon.'],
+        'Dinner':['2-egg omelet with mushrooms and asparagus.']
+      }},
+    {title:'Day 3 · Deep Anti-Inflammation', sub:'Turmeric and Phosphorus',
+      meals:{
+        'Breakfast':['3 boiled eggs.','1 cup bone broth with turmeric and black pepper.','1 toast with avocado and ground sesame.'],
+        'Lunch':['150 g sardines or mackerel.','Tomato and cucumber salad.','1/2 cup brown rice.'],
+        'Snack':['Carrot and celery sticks with 2 tbsp homemade hummus.'],
+        'Dinner':['150 g grilled lean beef with sautéed green beans.']
+      }},
+    {title:'Day 4 · Plant Alchemy and Protein', sub:'Iron and zinc',
+      meals:{
+        'Breakfast':['Rebuilding smoothie: milk/plant beverage, banana, 1 tbsp ground sesame, 1 tbsp peanut butter and 1 scoop protein.'],
+        'Lunch':['Stewed lentils with 100 g diced turkey or chicken.','Fresh salad.'],
+        'Snack':['1 cup bone broth.'],
+        'Dinner':['White fish fillet (150 g) baked with squash purée.']
+      }},
+    {title:'Day 5 · Mineral Density', sub:'Collagen and vitamin C',
+      meals:{
+        'Breakfast':['3 scrambled eggs with tomato and onion.','1 cup hot trotter broth.','1 serving of vitamin C-rich fruit (orange or kiwi).'],
+        'Lunch':['180 g baked salmon.','Grilled asparagus.','1/2 cup roasted chickpeas.'],
+        'Snack':['1 Greek yogurt with slivered almonds and toasted sesame.'],
+        'Dinner':['Hearty vegetable soup with bone broth and 120 g shredded beef.']
+      }},
+    {title:'Day 6 · Tissue Repair', sub:'Complete amino acids',
+      meals:{
+        'Breakfast':['Oat and egg pancakes.','1 cup anti-inflammatory tea (ginger and lemon).'],
+        'Lunch':['180 g lean pork loin or veal.','Red cabbage and grated carrot salad with olive oil.','1/2 roasted sweet potato.'],
+        'Snack':['1 cup hot trotter broth.'],
+        'Dinner':['Warm salad with 150 g canned tuna in water, greens, cherry tomatoes and sunflower seeds.']
+      }},
+    {title:'Day 7 · The Full Cycle', sub:'Structured freedom',
+      meals:{
+        'Breakfast':['3 eggs any style.','1 slice of sourdough bread with avocado and ground sesame.','1 cup bone broth.'],
+        'Lunch':['Refuel day: your favorite protein + a larger serving of complex carbs (whole-wheat pasta or rice) + roasted vegetables.'],
+        'Snack':['1 serving of fresh fruit with a handful of walnuts.'],
+        'Dinner':['Squash or carrot soup with bone broth and 2 chopped hard-boiled eggs.']
+      }}
+  ];
+  function recipeForDay(d){ return RECIPES[(d-1)%7]; }
+
+  var METRICS = [
+    {id:'energia', label:'Energy'},
+    {id:'animo',   label:'Mood'},
+    {id:'dolor',   label:'Pain', pain:true},
+    {id:'confianza',label:'Confidence'}
+  ];
+
+  function phaseOf(day){
+    if(day<=21) return 0;
+    if(day<=45) return 1;
+    if(day<=70) return 2;
+    return 3;
+  }
+  var PHASES = [
+    {name:'Ashes',  a:'#9c4a22', b:'#c0341a'},
+    {name:'Embers', a:'#c0341a', b:'#e06a1a'},
+    {name:'Flame',  a:'#e7a020', b:'#f0b840'},
+    {name:'Flight', a:'#e7a020', b:'#ffd27a'}
+  ];
+
+  // ---------- storage (safe) ----------
+  var KEY='fenix_tracker_v1';
+  function load(){
+    try{ var r=localStorage.getItem(KEY); return r?JSON.parse(r):null; }catch(e){ return null; }
+  }
+  function save(){
+    try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){ /* preview sandbox: keep in memory */ }
+  }
+
+  var state = load() || { start:Date.now(), days:{}, view:null };
+  if(!state.days) state.days={};
+  if(!state.start) state.start=Date.now();
+
+  function todayNumber(){
+    var ms = Date.now() - state.start;
+    var d = Math.floor(ms/86400000) + 1;
+    return Math.max(1, Math.min(90, d));
+  }
+  var view = state.view || todayNumber();
+
+  function dayRec(d){
+    if(!state.days[d]) state.days[d]={checks:{},metrics:{},learned:'',closed:false};
+    var r=state.days[d];
+    if(!r.checks)r.checks={}; if(!r.metrics)r.metrics={}; if(r.learned==null)r.learned='';
+    return r;
+  }
+  function itemsForDay(d){
+    return ITEMS.filter(function(it){
+      if(it.minDay && d<it.minDay) return false;
+      if(it.maxDay && d>it.maxDay) return false;
+      return true;
+    });
+  }
+  function dayCompletion(d){
+    var its=itemsForDay(d), rec=dayRec(d), n=0;
+    its.forEach(function(it){ if(rec.checks[it.id]) n++; });
+    return {done:n, total:its.length, pct: its.length? Math.round(n/its.length*100):0};
+  }
+  function isComplete(d){ var c=dayCompletion(d); return c.total>0 && c.done===c.total; }
+
+  function currentStreak(){
+    var t=todayNumber(), start=t;
+    if(!isComplete(t)) start=t-1;
+    var s=0;
+    for(var d=start; d>=1; d--){ if(isComplete(d)) s++; else break; }
+    return s;
+  }
+  function bestStreak(){
+    var best=0,run=0;
+    for(var d=1; d<=90; d++){ if(isComplete(d)){run++; if(run>best)best=run;} else run=0; }
+    return best;
+  }
+  function totalClosed(){ var n=0; for(var d=1; d<=90; d++) if(isComplete(d)) n++; return n; }
+
+  // ---------- motivation ----------
+  function motivMessage(d){
+    var c=dayCompletion(d), ph=phaseOf(d);
+    if(c.pct===100) return phaseClosingLine(ph);
+    if(d>=22 && d<=35) return 'You\u2019re in the valley. You won\u2019t see big changes, but your body is building the foundations. This is where almost everyone quits. Not you.';
+    if(c.pct===0){
+      var openers=[
+        'Your day is waiting. Start with a single box.',
+        'You don\u2019t have to feel like it. You just have to show up.',
+        'One box is already progress. Start with the easiest one.'
+      ];
+      return openers[d % openers.length];
+    }
+    // partial
+    var byPhase=[
+      'Rest isn\u2019t passivity: it\u2019s intelligence. You\u2019re doing well.',
+      'Keep the spark alive. Every check is a microdose of momentum.',
+      'Your body can already do it; today you show your mind it\u2019s safe to trust.',
+      'You\u2019re almost flying. A return done right is one that doesn\u2019t relapse.'
+    ];
+    return 'You\u2019re at '+c.done+'/'+c.total+'. '+byPhase[ph];
+  }
+  function phaseClosingLine(ph){
+    return [
+      'Day closed. You put out a little more of the fire.',
+      'Day closed. The embers stay alive thanks to you.',
+      'Day closed. The flame grows. You earned it.',
+      'Day closed. One more wingbeat toward your flight.'
+    ][ph];
+  }
+  function celebrationFor(d, streak){
+    var milestones={7:'7-day streak! The habit starts to feel lighter.',
+      21:'21 days! You close the Ashes phase. Look how much you\u2019ve sustained.',
+      30:'30 days! You crossed the valley of quitting. This is yours now.',
+      45:'45 days! The ember is now a flame.',
+      66:'66 days! Your routines are almost automatic now.',
+      70:'70 days! Strength is back. Your flight begins.',
+      90:'DAY 90! You completed the cycle. You didn\u2019t recover: you transformed.'};
+    if(milestones[streak]) return {t:'Milestone unlocked!', m:milestones[streak]};
+    if(milestones[d] && isComplete(d)) return {t:'Milestone unlocked!', m:milestones[d]};
+    return {t:'Day '+d+' closed!', m:phaseClosingLine(phaseOf(d))};
+  }
+
+  // ---------- DOM ----------
+  var $=function(id){return document.getElementById(id);};
+  var elDayNum=$('dayNum'), elPhaseName=$('phaseName'), elPhaseBadge=$('phaseBadge');
+  var elPct=$('pctNum'), elMotiv=$('motiv'), elRing=$('ringFill'), elFillRect=$('fillRect'), elGlow=$('glow');
+  var RING_LEN=339.3;
+
+  function applyPhaseTheme(d){
+    var ph=PHASES[phaseOf(d)];
+    document.documentElement.style.setProperty('--accent', ph.a);
+    document.documentElement.style.setProperty('--accent2', ph.b);
+  }
+
+  function renderChecklist(d){
+    var box=$('checklist'); box.innerHTML='';
+    var rec=dayRec(d);
+    ['fisico','mental','sentido'].forEach(function(layer){
+      var its=itemsForDay(d).filter(function(it){return it.layer===layer;});
+      if(!its.length) return;
+      var sec=document.createElement('div'); sec.className='layer';
+      var h=document.createElement('div'); h.className='layer-h';
+      h.innerHTML='<span class="ic">'+LAYERS[layer].ic+'</span> '+LAYERS[layer].name;
+      sec.appendChild(h);
+      its.forEach(function(it){
+        var row=document.createElement('div');
+        row.className='item'+(rec.checks[it.id]?' checked':'');
+        row.tabIndex=0; row.setAttribute('role','checkbox');
+        row.setAttribute('aria-checked', rec.checks[it.id]?'true':'false');
+        row.innerHTML='<div class="box"><svg viewBox="0 0 24 24" fill="none"><path d="M5 12l5 5L20 6" stroke="#1a0c04" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>'+
+          '<div class="txt"><div class="lbl">'+it.lbl+'</div>'+(it.hint?'<div class="hint">'+it.hint+'</div>':'')+'</div>';
+        function toggle(){
+          rec.checks[it.id]=!rec.checks[it.id];
+          row.classList.toggle('checked');
+          row.setAttribute('aria-checked', rec.checks[it.id]?'true':'false');
+          save(); refreshProgress(d);
+          if(rec.checks[it.id]){ try{ emberBurst(row); }catch(e){} }
+        }
+        row.addEventListener('click', toggle);
+        row.addEventListener('keydown', function(e){ if(e.key===' '||e.key==='Enter'){e.preventDefault();toggle();}});
+        sec.appendChild(row);
+      });
+      box.appendChild(sec);
+    });
+  }
+
+  function renderMetrics(d){
+    var box=$('metrics'); box.innerHTML=''; var rec=dayRec(d);
+    METRICS.forEach(function(m){
+      var row=document.createElement('div'); row.className='metric'+(m.pain?' pain':'');
+      var lab=document.createElement('div'); lab.className='metric-label'; lab.textContent=m.label;
+      var dots=document.createElement('div'); dots.className='dots';
+      for(var i=1;i<=5;i++){(function(v){
+        var dot=document.createElement('button'); dot.className='dot'+(rec.metrics[m.id]===v?' sel':'');
+        dot.textContent=v; dot.setAttribute('aria-label', m.label+' '+v);
+        dot.addEventListener('click', function(){
+          rec.metrics[m.id]= rec.metrics[m.id]===v? null : v;
+          renderMetrics(d); save();
+        });
+        dots.appendChild(dot);
+      })(i);}
+      row.appendChild(lab); row.appendChild(dots); box.appendChild(row);
+    });
+  }
+
+  function refreshProgress(d){
+    var c=dayCompletion(d);
+    elPct.textContent=c.pct;
+    elMotiv.textContent=motivMessage(d);
+    // ring
+    elRing.style.strokeDashoffset = RING_LEN*(1-c.pct/100);
+    // bird fill
+    var fh=64*c.pct/100;
+    elFillRect.setAttribute('y', 64-fh); elFillRect.setAttribute('height', fh);
+    elGlow.classList.toggle('on', c.pct===100);
+    // stats
+    $('streakN').textContent=currentStreak()+'🔥';
+    $('doneN').textContent=totalClosed();
+    $('bestN').textContent=bestStreak();
+    $('progN').textContent=Math.round(todayNumber()/90*100)+'%';
+    $('progFill').style.width=(todayNumber()/90*100)+'%';
+    document.querySelectorAll('.prog-ticks span').forEach(function(s){
+      s.classList.toggle('active', +s.dataset.ph===phaseOf(d));
+    });
+    // close button
+    var btn=$('closeDay');
+    if(c.pct===100){ btn.classList.add('done'); btn.textContent='Day complete ✓'; }
+    else { btn.classList.remove('done'); btn.textContent='Close my day 🔥'; }
+  }
+
+  function renderDay(d){
+    view=d; state.view=d; save();
+    elDayNum.textContent=d;
+    elPhaseName.textContent=PHASES[phaseOf(d)].name;
+    elPhaseBadge.textContent=PHASES[phaseOf(d)].name;
+    applyPhaseTheme(d);
+    renderChecklist(d);
+    renderMetrics(d);
+    $('learned').value=dayRec(d).learned||'';
+    $('prevDay').disabled=(d<=1);
+    $('nextDay').disabled=(d>=90);
+    refreshProgress(d);
+  }
+
+  // ---------- effects ----------
+  function emberBurst(anchor){
+    if(!anchor || typeof anchor.animate!=='function') return;
+    if(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var r=anchor.getBoundingClientRect();
+    for(var i=0;i<8;i++){(function(){
+      var e=document.createElement('div');
+      e.style.cssText='position:fixed;z-index:90;width:6px;height:6px;border-radius:50%;pointer-events:none;'+
+        'background:radial-gradient(circle,#f0b840,#c0341a);left:'+(r.left+18)+'px;top:'+(r.top+r.height/2)+'px;';
+      document.body.appendChild(e);
+      var ang=Math.random()*Math.PI*2, dist=20+Math.random()*40;
+      var anim=e.animate([{transform:'translate(0,0)',opacity:1},
+        {transform:'translate('+Math.cos(ang)*dist+'px,'+(Math.sin(ang)*dist-20)+'px)',opacity:0}],
+        {duration:600+Math.random()*300, easing:'ease-out'});
+      anim.onfinish=function(){ if(e.parentNode) e.parentNode.removeChild(e); };
+    })();}
+  }
+  function confettiBurst(){
+    if(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if(typeof document.createElement('div').animate!=='function') return;
+    var colors=['#c0341a','#e7a020','#f0b840','#f7ecda'];
+    for(var i=0;i<60;i++){(function(idx){
+      var c=document.createElement('div'); c.className='confetti';
+      c.style.left=Math.random()*100+'vw';
+      c.style.background=colors[idx%colors.length];
+      document.body.appendChild(c);
+      var anim=c.animate([{transform:'translateY(-10px) rotate(0)',opacity:1},
+        {transform:'translateY('+(window.innerHeight+40)+'px) rotate('+(Math.random()*720)+'deg)',opacity:.9}],
+        {duration:1800+Math.random()*1400, easing:'cubic-bezier(.3,.6,.5,1)', delay:Math.random()*300});
+      anim.onfinish=function(){ if(c.parentNode) c.parentNode.removeChild(c); };
+    })(i);}
+  }
+
+  // ---------- recipe modal ----------
+  function openRecipe(d){
+    var r=recipeForDay(d);
+    $('rcTitle').textContent=r.title;
+    $('rcSubtitle').textContent=r.sub;
+    var box=$('rcMeals'); box.innerHTML='';
+    ['Breakfast','Lunch','Snack','Dinner'].forEach(function(m){
+      if(!r.meals[m]) return;
+      var sec=document.createElement('div'); sec.className='rc-meal';
+      var h=document.createElement('div'); h.className='mh'; h.textContent=m;
+      var ul=document.createElement('ul');
+      r.meals[m].forEach(function(li){ var l=document.createElement('li'); l.textContent=li; ul.appendChild(l); });
+      sec.appendChild(h); sec.appendChild(ul); box.appendChild(sec);
+    });
+    $('shopList').classList.remove('show');
+    $('toggleShopList').textContent='View shopping list';
+    $('recipeModal').classList.add('show');
+  }
+  $('recipeBtn').addEventListener('click', function(){ openRecipe(view); });
+  $('recipeClose').addEventListener('click', function(){ $('recipeModal').classList.remove('show'); });
+  $('recipeModal').addEventListener('click', function(e){ if(e.target===this) this.classList.remove('show'); });
+  $('toggleShopList').addEventListener('click', function(){
+    var sl=$('shopList'), open=sl.classList.toggle('show');
+    this.textContent = open ? 'Hide shopping list' : 'View shopping list';
+  });
+
+  // ---------- events ----------
+  $('prevDay').addEventListener('click', function(){ if(view>1) renderDay(view-1); });
+  $('nextDay').addEventListener('click', function(){ if(view<90) renderDay(view+1); });
+  $('todayBtn').addEventListener('click', function(){ renderDay(todayNumber()); });
+  $('learned').addEventListener('input', function(){ dayRec(view).learned=this.value; save(); });
+
+  $('closeDay').addEventListener('click', function(){
+    var c=dayCompletion(view);
+    if(c.pct<100){
+      elMotiv.textContent='You have '+(c.total-c.done)+' left to close the day. You\u2019ve got this.';
+      if(typeof $('closeDay').animate==='function'){ $('closeDay').animate([{transform:'translateX(0)'},{transform:'translateX(-6px)'},{transform:'translateX(6px)'},{transform:'translateX(0)'}],{duration:300}); }
+      return;
+    }
+    var streak=currentStreak();
+    var cel=celebrationFor(view, streak);
+    $('celTitle').textContent=cel.t; $('celMsg').textContent=cel.m;
+    $('celebrate').classList.add('show');
+    confettiBurst();
+  });
+  $('celClose').addEventListener('click', function(){ $('celebrate').classList.remove('show'); });
+  $('celebrate').addEventListener('click', function(e){ if(e.target===this) this.classList.remove('show'); });
+
+  $('resetBtn').addEventListener('click', function(){
+    if(confirm('Are you sure you want to erase all your progress? This cannot be undone.')){
+      state={start:Date.now(),days:{},view:1}; save(); renderDay(1);
+    }
+  });
+
+  // ---------- init ----------
+  try {
+    renderDay(view);
+  } catch(err){
+    try { renderChecklist(todayNumber()); renderMetrics(todayNumber()); } catch(e2){}
+    if(window.console && console.error) console.error('Fenix init:', err);
+  }
+})();
+</script>
+</body>
+</html>
